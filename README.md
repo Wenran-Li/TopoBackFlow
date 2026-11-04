@@ -1,93 +1,168 @@
-# FuncFlow
+# TopoBackFlow
 
-**Hierarchical Structural Conditioning for Controllable Protein Backbone Generation with SE(3) Flow Matching**
+**Hierarchical Topology-Conditioned SE(3) Flow Matching for Protein Backbone Generation**
 
-FuncFlow extends [FrameFlow](https://github.com/microsoft/protein-frame-flow) with hierarchical structural conditioning for controllable protein backbone generation.
+TopoBackFlow extends FrameFlow with hierarchical structural conditioning
+for protein backbone generation.
 
-The framework introduces three levels of structural information:
+The method combines:
 
-- **M1 — Residue-level conditioning:** incorporates DSSP-derived secondary-structure labels (helix, strand, and coil).
-- **M2 — SSE graph-to-node conditioning:** represents secondary-structure elements (SSEs) as a graph and incorporates graph-derived features into residue-level representations.
-- **M3 — SSE graph-to-pair conditioning:** additionally models relationships between SSEs to guide higher-order structural organization.
+- Residue-level secondary-structure conditioning (H/E/C).
+- SSE graph-to-node conditioning.
+- SSE graph-to-pair conditioning.
+- Explicit SSE contact and coarse orientation relations.
 
-## Overview
+The primary contribution is the representation and incorporation of
+SSE-level relational information within the FrameFlow architecture.
 
-FuncFlow aims to improve structural controllability while preserving the geometric modeling capabilities of SE(3) flow matching.
+## Method
 
-The framework evaluates both local secondary-structure consistency and higher-order relationships, including SSE contacts and relative orientations.
+Protein backbones are represented as residue-level rigid frames in SE(3).
 
-## Preliminary Results
+Secondary-structure annotations are obtained using simplified DSSP
+through MDTraj.
 
-The following results were independently re-evaluated using 600 previously generated E7 backbone structures, comprising 40 validation profiles and five samples per profile for each conditioning setting.
+The encoded residue labels are:
 
-| Conditioning | DSSP Accuracy | SSE Contact F1 | Orientation Accuracy |
-|---|---:|---:|---:|
-| Correct | 0.8776 | 0.6861 | 0.7146 |
-| Shuffled | 0.8500 | 0.2543 | 0.4267 |
-| None | 0.8605 | 0.3067 | 0.4375 |
+| Label | Meaning | Encoding |
+| --- | --- | --- |
+| H | Helix | 0 |
+| E | Strand | 1 |
+| C | Coil | 2 |
+| Unknown | Invalid or unavailable | -1 |
 
-These results establish reproducibility of the evaluation on saved structures, not end-to-end reproducibility of model training and generation.
+SSEs are constructed from contiguous helix and strand segments.
 
-## Reproducibility
+For each SSE, a principal axis is estimated using PCA of C-alpha
+coordinates. Its direction is aligned from the N-terminus toward the
+C-terminus.
 
-Evaluation requires matching generated structures to the validation profiles used during inference.
+For valid SSE axes, relative orientation is classified using the
+signed cosine similarity:
 
-For the E7 experiments, the original evaluation used:
+- Parallel: cosine >= 0.7
+- Antiparallel: cosine <= -0.7
+- Other: otherwise
+- Unknown: invalid SSE axis
 
-- 40 validation profiles
-- 5 generated structures per profile
-- `max_num_res: 512`
-- The original validation metadata and filtering configuration
+Spatial contacts connect nonadjacent SSEs when their minimum
+inter-residue C-alpha distance is at most 8 Angstrom.
 
-Using different metadata or filtering parameters may change the correspondence between generated structures and target conditions, resulting in incorrect evaluation scores.
+## Experimental variants
 
-## Installation
+- M1: residue-level H/E/C conditioning.
+- M2: hierarchical graph-to-node conditioning.
+- M3: explicit SSE graph-to-pair conditioning.
+- M3 None: SSE pair relations removed.
+- M3 Shuffled: SSE pair relations shuffled.
+- M3 Correct: correct SSE pair relations.
+- E7, E20, E30: hierarchical fine-tuning checkpoints.
+- E20 orientation ablation: correct versus unknown orientation labels.
+- E20 pair-strength ablation: gamma = 0, 0.5, 1.
 
-FuncFlow builds on the original FrameFlow codebase. Environment setup and dependency instructions will be finalized after compatibility checks.
+## Evaluation datasets
 
-## Training and Inference
+### Original validation profiles
 
-Training and inference configurations are provided in `configs/`. Model checkpoints and any required datasets must be supplied separately.
+The original validation evaluation comprises 40 conditioning profiles,
+with five generated backbones per profile (200 total).
 
-Executable reproduction commands will be documented after verification against the released source code.
+These profiles were sampled from the fine-tuning-derived data pool
+and are not an independent held-out test set.
 
-# Run from the FuncFlow repository root.
-export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+### Frozen benchmark
 
-# Set this to the E7 checkpoint on your system.
-CKPT="/path/to/e7/last.ckpt"
+The manuscript separately describes 40 frozen profiles from structural
+clusters excluded from the reconstructed fine-tuning pool.
 
-# Correct pair conditioning
-SSE_PAIR_MODE=correct \
-PAIRED_INFERENCE_SEED=123 \
-python experiments/inference_se3_flows.py \
-  --config-name=inference_e7_paper \
-  inference.ckpt_path="$CKPT"
+This benchmark uses a radius-of-gyration distribution shift.
 
-# Shuffled pair conditioning
-SSE_PAIR_MODE=shuffled \
-PAIRED_INFERENCE_SEED=123 \
-python experiments/inference_se3_flows.py \
-  --config-name=inference_e7_paper \
-  inference.ckpt_path="$CKPT"
+Cluster-disjointness is defined relative to the supplied structural
+cluster assignments. Complete independence from the original
+FrameFlow pretraining corpus has not been established.
 
-# Pair conditioning disabled
-SSE_PAIR_MODE=none \
-PAIRED_INFERENCE_SEED=123 \
-python experiments/inference_se3_flows.py \
-  --config-name=inference_e7_paper \
-  inference.ckpt_path="$CKPT"
+## Structural evaluation
 
-## Acknowledgements
+The evaluation includes:
 
-FuncFlow is based on the Microsoft FrameFlow implementation. We acknowledge the original FrameFlow authors and the OpenFold project.
+- DSSP accuracy and macro-F1.
+- SSE contact precision, recall, and F1.
+- SSE relative-orientation accuracy.
 
-Please retain the original license, copyright notices, and third-party attribution.
+## Backbone designability
 
-## License
+The downstream evaluation uses:
 
-This repository retains the original FrameFlow MIT license and the existing OpenFold attribution in `NOTICE.md`.
+1. ProteinMPNN sequence design.
+2. ESMFold structure prediction.
+3. US-align structural comparison.
+4. Self-consistency TM score (scTM).
+
+For the matched RFdiffusion comparison, 10 sequences are designed
+per backbone.
+
+A backbone is considered designable if its maximum scTM exceeds 0.5.
+
+Structural-condition fidelity and designability are reported
+separately. Joint topology-preserving design success has not
+been systematically evaluated.
+
+## RFdiffusion comparison
+
+The manuscript reports a matched downstream evaluation on the
+original validation profiles.
+
+Under reduced conditioning:
+
+| Method | Designability |
+| --- | ---: |
+| RFdiffusion | 98.5% |
+| TopoBackFlow (Reduced + Correct) | 88.5% |
+| TopoBackFlow (Reduced + Unknown) | 77.5% |
+
+These results do not establish an architectural advantage over
+RFdiffusion because conditioning representations, training histories,
+and sampling procedures differ.
+
+## Repository structure
+
+- `configs/`: experiment configuration files.
+- `data/`: dataset processing and structural annotations.
+- `models/`: conditioned FrameFlow model components.
+- `experiments/`: training, inference, and evaluation utilities.
+- `analysis/`: analysis scripts and experimental summaries.
+
+Some historical experiments were run using machine-specific paths
+and software environments. Their commands should not be assumed
+portable without adapting dataset and checkpoint paths.
+
+## Reproducibility status
+
+The manuscript distinguishes original validation results from a
+separate frozen benchmark.
+
+For full reproduction, users need the corresponding:
+
+- Model checkpoint.
+- Dataset and split manifest.
+- Experiment configuration.
+- Generated-backbone outputs or generation procedure.
+- Structural evaluation scripts.
+- ProteinMPNN and ESMFold evaluation dependencies.
+
+Availability of these artifacts should be verified against the
+released repository. This README does not claim that every
+historical experiment can currently be reproduced with one command.
 
 ## Citation
 
-Please cite the original FrameFlow publications when using the underlying implementation. A FuncFlow-specific citation will be added when its publication details are available.
+Li, W. et al. (2026).
+TopoBackFlow: Hierarchical Topology-Conditioned SE(3)
+Flow Matching for Protein Backbone Generation.
+Manuscript submitted to RECOMB 2027.
+
+## Acknowledgment
+
+TopoBackFlow builds upon the FrameFlow framework and uses
+established tools including MDTraj, ProteinMPNN, ESMFold,
+US-align, and Foldseek.

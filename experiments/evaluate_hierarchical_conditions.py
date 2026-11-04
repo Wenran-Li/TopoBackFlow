@@ -1,4 +1,3 @@
-from pathlib import Path
 import os
 import glob
 import argparse
@@ -293,8 +292,10 @@ def main():
 
     parser.add_argument(
         "--train_config",
-        default=None,
-        help="Evaluation config YAML. Defaults to <run_dir>/config.yaml.",
+        default=(
+            "ckpt/se3-fm/hallucination_pdb/"
+            "2026-10-03_06-57-20/config.yaml"
+        ),
     )
 
     parser.add_argument(
@@ -305,23 +306,7 @@ def main():
 
     args = parser.parse_args()
 
-    config_path = (
-        Path(args.train_config)
-        if args.train_config is not None
-        else Path(args.run_dir) / "config.yaml"
-    )
-
-    if not config_path.is_file():
-        raise FileNotFoundError(
-            f"Evaluation config not found: {config_path}. "
-            "Provide --train_config explicitly if necessary."
-        )
-
-    cfg = OmegaConf.load(config_path)
-
-    print("Evaluation config:", config_path)
-    print("max_num_res:", cfg.pdb_dataset.filter.max_num_res)
-    print("metadata CSV:", cfg.pdb_dataset.csv_path)
+    cfg = OmegaConf.load(args.train_config)
 
     val_dataset = PdbDataset(
         dataset_cfg=cfg.pdb_dataset,
