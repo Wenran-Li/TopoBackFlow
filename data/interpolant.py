@@ -13,9 +13,9 @@ def _centered_gaussian(num_batch, num_res, device):
     noise = torch.randn(num_batch, num_res, 3, device=device)
     return noise - torch.mean(noise, dim=-2, keepdims=True)
 
-def _uniform_so3(num_batch, num_res, device):
+def _uniform_so3(num_batch, num_res, device, seed=None):
     return torch.tensor(
-        Rotation.random(num_batch*num_res).as_matrix(),
+        Rotation.random(num_batch*num_res, random_state=seed).as_matrix(),
         device=device,
         dtype=torch.float32,
     ).reshape(num_batch, num_res, 3, 3)
@@ -198,7 +198,19 @@ class Interpolant:
             trans_0 = _centered_gaussian(
                 num_batch, num_res, self._device) * du.NM_TO_ANG_SCALE
         if rotmats_0 is None:
-            rotmats_0 = _uniform_so3(num_batch, num_res, self._device)
+            rotmats_0 = _uniform_so3(
+                num_batch,
+                num_res,
+                self._device,
+                seed=(
+                    int(paired_seed)
+                    if paired_seed is not None
+                    and os.environ.get(
+                        "FIX_SO3_SEED", "0"
+                    ) == "1"
+                    else None
+                ),
+            )
 
         if paired_seed is not None:
             torch.random.set_rng_state(
@@ -441,6 +453,11 @@ class Interpolant:
                 raise ValueError('Must provide rotmats_1 if not corrupting.')
             batch['rotmats_t'] = rotmats_1
         batch['t'] = torch.ones((num_batch, 1), device=self._device) * t_1
+
+        if os.environ.get("FIX_FINAL_TIME", "0") == "1":
+            batch['so3_t'] = batch['t']
+            batch['r3_t'] = batch['t']
+
         with torch.no_grad():
             model_out = model(batch)
         pred_trans_1 = model_out['pred_trans']

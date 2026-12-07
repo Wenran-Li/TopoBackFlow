@@ -176,6 +176,7 @@ class EdgeFeatureNet(nn.Module):
         p_mask,
         diffuse_mask,
         sse_pair_feats=None,
+        dynamic_pair_scale=None,
     ):
         """
         Parameters
@@ -312,9 +313,15 @@ class EdgeFeatureNet(nn.Module):
 
             # Diagnostic gate for SSE pair conditioning.
             # Default 1.0 exactly reproduces the trained M3/M3.1 model.
-            pair_scale = float(
-                os.environ.get("SSE_PAIR_SCALE", "1.0")
-            )
+            if dynamic_pair_scale is None:
+                pair_scale = float(
+                    os.environ.get("SSE_PAIR_SCALE", "1.0")
+                )
+            else:
+                pair_scale = dynamic_pair_scale.to(
+                    device=pair_update.device,
+                    dtype=pair_update.dtype,
+                ).reshape(-1, 1, 1, 1)
 
             pair_update = (
                 pair_scale

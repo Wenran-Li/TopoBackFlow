@@ -149,6 +149,33 @@ class FlowModel(nn.Module):
                 )
 
     def forward(self, input_feats):
+        import os
+        from models.pair_schedule import compute_pair_scale
+
+        dynamic_pair_scale = None
+
+        schedule = os.environ.get(
+            "SSE_PAIR_SCHEDULE",
+            "constant",
+        )
+
+        if schedule != "constant":
+            t = input_feats.get(
+                "t",
+                input_feats["r3_t"],
+            )
+
+            dynamic_pair_scale = compute_pair_scale(
+                t=t,
+                schedule=schedule,
+                scale_min=float(
+                    os.environ.get("SSE_PAIR_MIN", "0.3")
+                ),
+                scale_max=float(
+                    os.environ.get("SSE_PAIR_SCALE", "1.0")
+                ),
+            )
+
 
         # ============================================================
         # Basic FrameFlow inputs
@@ -416,6 +443,7 @@ class FlowModel(nn.Module):
                 edge_mask,
                 diffuse_mask,
                 sse_pair_feats=sse_pair_feats,
+                dynamic_pair_scale=dynamic_pair_scale,
             )
         )
 
