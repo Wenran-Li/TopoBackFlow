@@ -1,6 +1,6 @@
 # TopoBackFlow
 
-**Hierarchical Topology-Conditioned SE(3) Flow Matching for Protein Backbone Generation**
+**Hierarchical and Time-Adaptive Topology Conditioning for SE(3) Protein Backbone Generation**
 
 TopoBackFlow extends FrameFlow with hierarchical structural conditioning
 for protein backbone generation.
@@ -12,8 +12,7 @@ The method combines:
 - SSE graph-to-pair conditioning.
 - Explicit SSE contact and coarse orientation relations.
 
-The primary contribution is the representation and incorporation of
-SSE-level relational information within the FrameFlow architecture.
+The research investigates three complementary dimensions of structural conditioning: placement (residue, graph-to-node, graph-to-pair), information content (contacts and relative orientations), and inference-time allocation of explicit SSE-pair features.
 
 ## Method
 
@@ -70,16 +69,16 @@ with five generated backbones per profile (200 total).
 These profiles were sampled from the fine-tuning-derived data pool
 and are not an independent held-out test set.
 
-### Frozen benchmark
+### Benchmark provenance
 
-The manuscript separately describes 40 frozen profiles from structural
-clusters excluded from the reconstructed fine-tuning pool.
-
-This benchmark uses a radius-of-gyration distribution shift.
-
-Cluster-disjointness is defined relative to the supplied structural
-cluster assignments. Complete independence from the original
-FrameFlow pretraining corpus has not been established.
+The historical radius-of-gyration-shift evaluation and the newly frozen
+40-profile benchmark are distinct datasets. The newer protocol excludes
+PDB identifiers and assigned cluster memberships overlapping reconstructed
+fine-tuning pools, with a separate sequence-similarity audit.
+Cluster separation does not establish independence from pretraining.
+The newer benchmark manifest and experimental scripts require synchronization
+from the experiment workspace before this repository constitutes a complete
+reproduction package.
 
 ## Structural evaluation
 
@@ -95,7 +94,7 @@ The downstream evaluation uses:
 
 1. ProteinMPNN sequence design.
 2. ESMFold structure prediction.
-3. US-align structural comparison.
+3. Structural TM-score comparison (verify the alignment backend for each experiment).
 4. Self-consistency TM score (scTM).
 
 For the matched RFdiffusion comparison, 10 sequences are designed
@@ -103,14 +102,31 @@ per backbone.
 
 A backbone is considered designable if its maximum scTM exceeds 0.5.
 
-Structural-condition fidelity and designability are reported
-separately. Joint topology-preserving design success has not
-been systematically evaluated.
+The updated evaluation protocol additionally defines:
+
+- JSR: generated topology satisfaction and at least one self-consistent sequence.
+- TPD: at least one sequence simultaneously satisfies self-consistency and target topology after refolding.
+- FPSR: generated topology satisfaction and TPD.
+
+All rates use generated backbones as the denominator. The operational
+standard thresholds are DSSP accuracy >= 0.80, contact F1 >= 0.50,
+orientation accuracy >= 0.60, and scTM > 0.5. These are computational
+criteria, not experimental validation.
+
+## Inference-time conditioning
+
+The updated experimental protocol examines constant strengths 1.0, 0.5,
+and 0.65, and linear/cosine decay and increase between 0.3 and 1.0.
+Only the explicit pair update is modulated; the checkpoint and other
+conditioning pathways remain fixed. Dynamic schedules are not established
+as universally superior to constant conditioning.
 
 ## RFdiffusion comparison
 
-The manuscript reports a matched downstream evaluation on the
-original validation profiles.
+The following table describes the historical reduced-conditioning
+comparison on the original validation profiles. A separate newer
+protocol uses shared spatial-contact specifications on newly frozen
+profiles; it must not be conflated with the historical comparison.
 
 Under reduced conditioning:
 
@@ -156,10 +172,8 @@ historical experiment can currently be reproduced with one command.
 
 ## Citation
 
-Li, W. et al. (2026).
-TopoBackFlow: Hierarchical Topology-Conditioned SE(3)
-Flow Matching for Protein Backbone Generation.
-Manuscript submitted to RECOMB 2027.
+TopoBackFlow is a research project under development. Please use the
+appropriate manuscript citation when available.
 
 ## Acknowledgment
 
